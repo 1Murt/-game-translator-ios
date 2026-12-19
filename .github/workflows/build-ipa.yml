@@ -1,0 +1,89 @@
+name: Build unsigned IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build unsigned IPA
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Reorganize flat upload if needed
+        run: |
+          if [ ! -d GameTranslatorLauncher ]; then
+            echo "Flat upload detected; restoring project folders."
+            mkdir -p GameTranslatorLauncher/Assets.xcassets/AppIcon.appiconset
+            for f in ContentView.swift GameTranslatorLauncherApp.swift Models.swift OCRService.swift; do
+              if [ -f "$f" ]; then mv "$f" GameTranslatorLauncher/; fi
+            done
+            printf '%s' '{"info":{"author":"xcode","version":1}}' > GameTranslatorLauncher/Assets.xcassets/Contents.json
+            printf '%s' '{"images":[{"filename":"AppIcon-1024.png","idiom":"iphone","scale":"1x","size":"1024x1024"},{"filename":"AppIcon-1024.png","idiom":"ipad","scale":"1x","size":"1024x1024"},{"filename":"AppIcon-1024.png","idiom":"ios-marketing","scale":"1x","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > GameTranslatorLauncher/Assets.xcassets/AppIcon.appiconset/Contents.json
+            rm -f Contents.json AppIcon-1024.png
+          fi
+          find . -maxdepth 3 -type f | sort
+
+      - name: Restore app icon from base64
+        run: |
+          python3 -c "import base64, pathlib; p = pathlib.Path('GameTranslatorLauncher/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png'); p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(base64.b64decode(pathlib.Path('icon.b64').read_text()))"
+          ls -lh GameTranslatorLauncher/Assets.xcassets/AppIcon.appiconset/
+
+      - name: Install XcodeGen and generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          ls -la
+
+      - name: Build for iPhone (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project GameTranslatorLauncher.xcodeproj \
+            -scheme GameTranslatorLauncher \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM=""
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/GameTranslatorLauncher.app"
+          test -d "$APP_PATH"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$APP_PATH/Info.plist"
+          rm -rf Payload GameTranslatorLauncher-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -r GameTranslatorLauncher-unsigned.ipa Payload
+          ls -lh GameTranslatorLauncher-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameTranslatorLauncher-unsigned-ipa
+          path: GameTranslatorLauncher-unsigned.ipa
+          retention-days: 30
+
+      - name: Publish IPA as a release for direct download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "ipa-build-${{ github.run_number }}" \
+            GameTranslatorLauncher-unsigned.ipa \
+            --repo "${{ github.repository }}" \
+            --title "Unsigned IPA build ${{ github.run_number }}" \
+            --notes "Unsigned IPA of the game Arabization launcher. Sign it with your certificate or a tool such as ESign, AltStore, or Sideloadly before installing."
