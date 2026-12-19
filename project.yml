@@ -1,0 +1,35 @@
+name: GameTranslatorLauncher
+options:
+  bundleIdPrefix: com.murtada
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+targets:
+  GameTranslatorLauncher:
+    type: application
+    platform: iOS
+    sources:
+      - path: GameTranslatorLauncher
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.murtada.gametranslatorlauncher
+        PRODUCT_NAME: GameTranslatorLauncher
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        DEVELOPMENT_TEAM: ""
+        CODE_SIGN_STYLE: Manual
+        ENABLE_BITCODE: NO
+schemes:
+  GameTranslatorLauncher:
+    build:
+      targets:
+        GameTranslatorLauncher: all
+    run:
+      config: Debug
+    archive:
+      config: Release
